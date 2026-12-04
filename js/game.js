@@ -16,7 +16,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- settings
-  const DEFAULTS = { prey: 'smart', count: '2', speed: '1', treatEvery: '3', theme: 'smart', sound: '1', cam: '0' };
+  const DEFAULTS = { prey: 'smart', count: '2', speed: '1', treatEvery: '3', theme: 'smart', sound: '1', cam: '0', training: 'auto' };
   const STORE_KEY = 'ipadcats.settings.v1';
   const TOTAL_KEY = 'ipadcats.allTime.v1';
 
@@ -29,6 +29,20 @@
 
   const settings = Object.assign({}, DEFAULTS, load(STORE_KEY, {}));
   let allTime = load(TOTAL_KEY, 0) || 0;
+
+  // ---- Touch training ----
+  // Many cats happily watch the screen but are shy to touch it. "ease" goes from
+  // 0 (beginner: slow prey, huge catch zones, prey comes closer after a touch,
+  // big reward for any touch) to 1 (the normal game). It grows with every touch
+  // and catch, and slowly drops back if the cat stops touching.
+  const EASE_KEY = 'ipadcats.ease.v1';
+  let ease = load(EASE_KEY, 0.15);
+  if (typeof ease !== 'number') ease = 0.15;
+  const easeNow = () => settings.training === 'off' ? 1 : ease;
+  function bumpEase(amount) {
+    ease = clamp(ease + amount, 0, 1);
+    save(EASE_KEY, Math.round(ease * 1000) / 1000);
+  }
 
   // ---------------------------------------------------------------- themes
   const THEMES = {
@@ -212,6 +226,29 @@
       this.ty = rand(pad + 40, Math.max(pad + 41, H - pad));
     }
 
+    /** After a touch: shy cats get prey that comes closer; confident cats get prey that flees. */
+    react(fx, fy) {
+      if (Math.random() < easeNow() * 0.9 + 0.1) this.flee(fx, fy);
+      else this.approach(fx, fy);
+    }
+
+    approach(fx, fy) {
+      if (this.state !== 'run' && this.state !== 'pause') return;
+      const dx = this.x - fx, dy = this.y - fy;
+      const d = Math.hypot(dx, dy) || 1;
+      if (d > 600) return;
+      // Stop a short way from the paw and twitch there: "come and get me".
+      const stop = rand(90, 160);
+      if (d < stop) { this.state = 'pause'; this.timer = rand(0.8, 1.6); return; }
+      const pad = this.r * 2;
+      this.tx = clamp(fx + (dx / d) * stop, pad, W - pad);
+      this.ty = clamp(fy + (dy / d) * stop, pad, H - pad);
+      this.exiting = false;
+      this.targetAge = 0;
+      this.state = 'run';
+      this.dash = 0;
+    }
+
     flee(fx, fy) {
       if (this.state !== 'run' && this.state !== 'pause') return;
       const dx = this.x - fx, dy = this.y - fy;
@@ -227,7 +264,7 @@
       this.dash = 0.7;
     }
 
-    hitRadius() { return this.r * 1.45 + 26; }
+    hitRadius() { return (this.r * 1.45 + 26) * (2 - easeNow()); }
     catchable() { return this.state === 'run' || this.state === 'pause'; }
 
     update(dt, speedMul) {
@@ -276,7 +313,7 @@
         this.dash = Math.max(0, this.dash - dt);
         const dx = this.tx - this.x, dy = this.ty - this.y;
         const d = Math.hypot(dx, dy) || 1;
-        let speed = k.speed * speedMul * this.cfg.paceMul * (this.dash > 0 ? 1.7 : 1);
+        let speed = k.speed * speedMul * this.cfg.paceMul * (this.dash > 0 ? 1.7 : 1) * (0.55 + 0.45 * easeNow());
         if (!this.exiting) speed *= clamp(d / 90, 0.35, 1); // ease into the stop
         let dirx = dx / d, diry = dy / d;
         // Wobble: zigzag for mice, jitter for beetles, lazy loops for moths.
@@ -300,7 +337,8 @@
             return;
           }
         } else if (d < Math.max(18, this.r * 0.6) || this.targetAge > 4) {
-          const pc = this.cfg.style === 'smooth' ? k.pauseChance * 0.35 : Math.min(0.85, k.pauseChance + 0.2);
+          let pc = this.cfg.style === 'smooth' ? k.pauseChance * 0.35 : Math.min(0.85, k.pauseChance + 0.2);
+          pc = Math.min(0.9, pc + 0.3 * (1 - easeNow())); // beginners get more pauses to pounce on
           if (Math.random() < pc) {
             this.state = 'pause';
             this.timer = rand(k.pause[0], k.pause[1]);
@@ -521,6 +559,23 @@
     ripples.push({ x, y, r: 6, vr: 260, life: 0.35, max: 0.35, w: 4, color: `rgba(${theme.trail}, 0.9)` });
   }
 
+  // Every touch gets a little reward, bigger for beginners, so touching the screen feels good.
+  function touchReward(x, y) {
+    const shy = 1 - easeNow();
+    const n = Math.round(6 + 14 * shy);
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = rand(80, 220 + 200 * shy);
+      particles.push({
+        x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, g: 120, drag: 2.2,
+        life: rand(0.4, 0.8), max: 0.8, size: rand(6, 10 + 6 * shy), rot: Math.random() * 6, vr: rand(-6, 6),
+        color: pick(theme.sparks), shape: 'star'
+      });
+    }
+    ripples.push({ x, y, r: 8, vr: 380, life: 0.5, max: 0.5, w: 6, color: theme.sparks[0] });
+    Sfx.chirp(0.12 + 0.18 * shy);
+  }
+
   function updateEffects(dt) {
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
@@ -602,14 +657,15 @@
     pointers.set(e.pointerId, { x, y, trail: [{ x, y, t: game.time }] });
     touchRipple(x, y);
     game.lastTouch = game.time;
+    bumpEase(0.008);
     if (!tryCatchSegment(x, y, x, y)) {
-      Sfx.tap();
+      touchReward(x, y);
       game.prey.forEach(p => {
         if (!p.catchable()) return;
         const d = Math.hypot(p.x - x, p.y - y);
         if (d < p.hitRadius() * 2.6) p.engage = Math.max(p.engage, 0.5);   // near miss
         else if (d < 450) p.engage = Math.max(p.engage, 0.2);              // pounced nearby
-        p.flee(x, y);
+        p.react(x, y);
       });
     }
   }, { passive: false });
@@ -704,6 +760,11 @@
 
   // When the cat seems to have wandered off, make some noise to lure it back.
   function updateLure() {
+    // Cat stopped touching for a minute: make the game a bit easier again.
+    if (game.time - game.lastTouch > 60 && game.time - (game.lastEaseDrop || 0) > 60) {
+      game.lastEaseDrop = game.time;
+      bumpEase(-0.05);
+    }
     const camOn = CatCam.status === 'on';
     const away = camOn ? CatCam.absentFor() : game.time - game.lastTouch;
     if (away < (camOn ? 12 : 35) || game.celebrate > 0 || game.time - game.lastLure < 7) return;
@@ -722,14 +783,21 @@
     }
   }
 
+  function easeHtml() {
+    const pct = Math.round(ease * 100);
+    const label = ease < 0.3 ? 'Beginner: slow prey, big catch zones, prey comes closer'
+      : ease < 0.7 ? 'Getting brave: prey is speeding up' : 'Confident hunter: full game';
+    return `<div class="like-group"><h3>Touch confidence</h3><div class="like-row"><span>${label}</span><div class="like-bar"><span style="width:${pct}%"></span></div><span class="like-n">${pct}%</span></div></div>`;
+  }
+
   // ---- "What your cat likes" panel ----
   function renderLikes() {
     const sum = Brain.summary();
     if (!sum.observations) {
-      ui.likesBody.innerHTML = '<p class="hint">Nothing learned yet. Play a few rounds in Smart mode.</p>';
+      ui.likesBody.innerHTML = '<p class="hint">Nothing learned yet. Play a few rounds in Smart mode.</p>' + easeHtml();
       return;
     }
-    let html = `<p class="hint">Based on ${sum.observations} prey your cat saw.</p>`;
+    let html = `<p class="hint">Based on ${sum.observations} prey your cat saw.</p>` + easeHtml();
     sum.dims.forEach(g => {
       html += `<div class="like-group"><h3>${g.title}</h3>`;
       g.rows.forEach(r => {
@@ -776,6 +844,7 @@
   }
 
   function onCatch(p) {
+    bumpEase(0.03);
     p.finish(1);
     p.state = 'caught';
     p.caughtT = 0;

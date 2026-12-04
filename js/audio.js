@@ -177,6 +177,23 @@
       this._noiseBurst(t, 0.25, 7000, 0.8, 0.12);
     },
 
+    // Reward for any touch: a soft, friendly bird-like chirp (two quick rising notes).
+    chirp(volume = 0.2) {
+      if (!this._ready()) return;
+      const t = this.ctx.currentTime + 0.005;
+      [0, 0.07].forEach((d, i) => {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = 'sine';
+        const f = 1800 + i * 500 + Math.random() * 300;
+        o.frequency.setValueAtTime(f, t + d);
+        o.frequency.exponentialRampToValueAtTime(f * 1.6, t + d + 0.06);
+        o.connect(g); g.connect(this.master);
+        this._env(g, t + d, volume, 0.006, 0.09);
+        o.start(t + d); o.stop(t + d + 0.12);
+      });
+    },
+
     // A miss: tiny soft tick so the touch still feels responsive.
     tap() {
       if (!this._ready()) return;

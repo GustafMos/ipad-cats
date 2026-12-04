@@ -19,6 +19,10 @@ With **Smart colors** (also the default), play is split into rounds of about a m
 
 Open **🧠 What your cat likes** on the home screen to see what it has learned. It's all stored in your browser and can be reset.
 
+## Touch training for shy cats
+
+Lots of cats watch the screen but don't dare to touch it. With **Touch training** (on by default) every touch anywhere makes sparkles and a soft chirp, and the game starts easy: slow prey, more pauses, catch zones twice as big, and prey that sneaks *closer* to where the paw landed instead of running away. Each touch and catch builds a "touch confidence" level, and the game gradually turns into the full version. If the cat stops touching for a while, it eases off again.
+
 ## Cat cam (optional)
 
 Turn on **Cat cam** to let the game use the iPad's front camera to tell whether a cat is in view. It runs a small object-detection model ([COCO-SSD](https://github.com/tensorflow/tfjs-models/tree/master/coco-ssd) on TensorFlow.js) entirely on the iPad: nothing is recorded, stored or uploaded, and the model is bundled with the game. The game uses it to:
