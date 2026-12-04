@@ -115,6 +115,16 @@
     const x = ax + t * dx - px, y = ay + t * dy - py;
     return Math.sqrt(x * x + y * y);
   }
+  /** |Pearson correlation| between columns i and j of rows; 0 if either barely moves. */
+  function absCorr(rows, i, j) {
+    let ma = 0, mb = 0;
+    rows.forEach(r => { ma += r[i]; mb += r[j]; });
+    ma /= rows.length; mb /= rows.length;
+    let cov = 0, va = 0, vb = 0;
+    rows.forEach(r => { const a = r[i] - ma, b = r[j] - mb; cov += a * b; va += a * a; vb += b * b; });
+    if (va / rows.length < 0.002 || vb / rows.length < 0.00005) return 0;
+    return Math.abs(cov / Math.sqrt(va * vb));
+  }
   function angleLerp(a, b, t) {
     let d = b - a;
     while (d > Math.PI) d -= Math.PI * 2;
@@ -165,6 +175,8 @@
       this.r = BASE * this.k.size * this.cfg.sizeMul;
       this.engage = 0;
       this.visibleT = 0;
+      this.watchT = 0;
+      this.follow = [];
       this.maxLife = rand(7, 14);
       this.done = false;
     }
@@ -173,7 +185,7 @@
     finish(reward) {
       if (this.done || this.quiet) return;
       this.done = true;
-      const r = Math.max(reward || 0, this.engage);
+      const r = Math.max(reward || 0, this.engage, this.watchScore());
       // Only learn from "ignored" prey when the cat is around to see it.
       if (r <= 0 && !catAround()) return;
       if (r <= 0 && this.visibleT < 1.5) return;
@@ -264,6 +276,25 @@
       this.dash = 0.7;
     }
 
+    /**
+     * Watching counts too (needs the Cat cam): a cat in view while this prey was on
+     * screen scores a little; a cat whose head visibly follows the prey scores a lot.
+     */
+    watchScore() {
+      if (this.quiet || CatCam.status !== 'on' || this.visibleT < 1) return 0;
+      const inView = Math.min(1, this.watchT / this.visibleT);
+      let score = 0.25 * inView + 0.1 * CatCam.closeness();
+      const f = this.follow;
+      if (f.length >= 10) {
+        // Does the cat's position in the camera image move along with the prey?
+        // Check both axes both ways, since the iPad can be held any way round.
+        let corr = 0;
+        for (const i of [0, 1]) for (const j of [2, 3]) corr = Math.max(corr, absCorr(f, i, j));
+        if (corr > 0.6) score = Math.max(score, 0.35 + 0.4 * (corr - 0.6) / 0.4);
+      }
+      return Math.min(0.75, score);
+    }
+
     hitRadius() { return (this.r * 1.45 + 26) * (2 - easeNow()); }
     catchable() { return this.state === 'run' || this.state === 'pause'; }
 
@@ -292,8 +323,7 @@
 
       if (this.onScreen()) {
         this.visibleT += dt;
-        // A cat close to the camera while prey is on screen is likely watching it.
-        if (!this.quiet && CatCam.closeness() > 0.35) this.engage = Math.max(this.engage, 0.1);
+        if (CatCam.present()) this.watchT += dt;
       }
 
       const k = this.k;
@@ -663,8 +693,10 @@
       game.prey.forEach(p => {
         if (!p.catchable()) return;
         const d = Math.hypot(p.x - x, p.y - y);
-        if (d < p.hitRadius() * 2.6) p.engage = Math.max(p.engage, 0.5);   // near miss
-        else if (d < 450) p.engage = Math.max(p.engage, 0.2);              // pounced nearby
+        // Any touch counts, including gentle nose boops: the closer, the more it counts.
+        if (d < p.hitRadius() * 2.6) p.engage = Math.max(p.engage, 0.6);   // near miss
+        else if (d < 450) p.engage = Math.max(p.engage, 0.35);             // touched nearby
+        else p.engage = Math.max(p.engage, 0.15);                          // touched the screen at all
         p.react(x, y);
       });
     }
@@ -815,6 +847,14 @@
   // ---- Cat cam UI ----
   const camCtx = ui.camCanvas.getContext('2d');
   CatCam.onChange(cam => {
+    // Record where the cat is vs where each prey is, to see if her head follows it.
+    if (game.mode === 'play' && cam.present() && cam.box) {
+      const cx = cam.box.x + cam.box.w / 2, cy = cam.box.y + cam.box.h / 2;
+      game.prey.forEach(p => {
+        if (!p.catchable() || !p.onScreen() || !p.follow) return;
+        p.follow.push([p.x / W, p.y / H, cx, cy]);
+      });
+    }
     ui.camBox.hidden = cam.status === 'off';
     ui.camDot.hidden = cam.status !== 'on';
     ui.camDot.classList.toggle('seen', cam.present());

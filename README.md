@@ -13,7 +13,7 @@ Mice, beetles and moths scurry across the screen. When your cat catches one with
 
 ## It learns what your cat likes
 
-In **Smart** mode (the default) every prey is built from four traits: type (mouse, beetle, moth), pace, movement style (stop-and-dart or smooth) and size. When a prey leaves the screen, the game scores how interested your cat was: caught, swatted at, pounced near, or ignored. A small learning algorithm (Thompson sampling) then shows more of what your cat chases, while still trying the other options now and then so it can notice when tastes change. Ignored prey only counts against a trait when the cat is actually around.
+In **Smart** mode (the default) every prey is built from four traits: type (mouse, beetle, moth), pace, movement style (stop-and-dart or smooth) and size. When a prey leaves the screen, the game scores how interested your cat was: caught, swatted at, touched nearby (gentle nose boops count), or ignored. With the Cat cam on, *watching* counts too: a cat in view scores a little, and a cat whose head visibly follows the prey scores almost as much as a near-miss. A small learning algorithm (Thompson sampling) then shows more of what your cat chases, while still trying the other options now and then so it can notice when tastes change. Ignored prey only counts against a trait when the cat is actually around.
 
 With **Smart colors** (also the default), play is split into rounds of about a minute. Each round gets a color scheme (yellow on blue, lime on navy, blue on yellow, white on blue) and is either steady or switches colors every 15 to 25 seconds. The game learns which schemes your cat plays best with, and whether color changes keep it more interested.
 
