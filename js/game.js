@@ -16,7 +16,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- settings
-  const DEFAULTS = { prey: 'smart', count: '2', speed: '1', treatEvery: '3', theme: 'smart', sound: '1', cam: '0', training: 'auto' };
+  const DEFAULTS = { prey: 'smart', count: '2', speed: '1', golden: '90', session: '10', theme: 'smart', sound: '1', cam: '0', training: 'auto' };
   const STORE_KEY = 'ipadcats.settings.v1';
   const TOTAL_KEY = 'ipadcats.allTime.v1';
 
@@ -179,12 +179,21 @@
       this.follow = [];
       this.maxLife = rand(7, 14);
       this.done = false;
+      // Golden prey: the one that always means a real treat.
+      this.golden = !this.quiet && game.mode === 'play' && game.goldenDue && !game.prey.some(q => q !== this && q.golden && q.state !== 'hidden');
+      if (this.golden) {
+        game.goldenDue = false;
+        this.maxLife = 25;
+        this.r *= 1.15;
+        this.trailT = 0;
+      }
     }
 
     /** Tell the brain how interesting this prey was. Called once per appearance. */
     finish(reward) {
       if (this.done || this.quiet) return;
       this.done = true;
+      if (this.golden) return; // golden prey is tuned to be easy, so it would skew the learning
       const r = Math.max(reward || 0, this.engage, this.watchScore());
       // Only learn from "ignored" prey when the cat is around to see it.
       if (r <= 0 && !catAround()) return;
@@ -215,7 +224,7 @@
       this.exiting = false;
       // Each appearance is short, so the game gets to try different prey often.
       const tired = allowExit && this.visibleT > this.maxLife;
-      if (tired || (allowExit && Math.random() < this.k.exitChance)) {
+      if (tired || (allowExit && !this.golden && Math.random() < this.k.exitChance)) {
         // Run off an edge, then come back somewhere else a moment later.
         const m = this.r * 4;
         const edge = (Math.random() * 4) | 0;
@@ -324,6 +333,19 @@
       if (this.onScreen()) {
         this.visibleT += dt;
         if (CatCam.present()) this.watchT += dt;
+        if (this.golden) {
+          // Leave a trail of stars and twinkle now and then, so it's unmistakable.
+          this.trailT -= dt;
+          if (this.trailT <= 0) {
+            this.trailT = 0.06;
+            particles.push({
+              x: this.x + rand(-8, 8), y: this.y + rand(-8, 8), vx: rand(-20, 20), vy: rand(-20, 20), g: 0, drag: 1,
+              life: 0.9, max: 0.9, size: rand(5, 10), rot: Math.random() * 6, vr: rand(-4, 4),
+              color: goldenColors().trail, shape: 'star'
+            });
+          }
+          if (Math.random() < dt * 0.8) Sfx.shimmer();
+        }
       }
 
       const k = this.k;
@@ -344,6 +366,7 @@
         const dx = this.tx - this.x, dy = this.ty - this.y;
         const d = Math.hypot(dx, dy) || 1;
         let speed = k.speed * speedMul * this.cfg.paceMul * (this.dash > 0 ? 1.7 : 1) * (0.55 + 0.45 * easeNow());
+        if (this.golden) speed *= 0.75; // catchable on purpose: the treat should be earnable
         if (!this.exiting) speed *= clamp(d / 90, 0.35, 1); // ease into the stop
         let dirx = dx / d, diry = dy / d;
         // Wobble: zigzag for mice, jitter for beetles, lazy loops for moths.
@@ -362,6 +385,7 @@
           const m = this.r * 3.5;
           if (this.x < -m || this.x > W + m || this.y < -m || this.y > H + m) {
             this.finish(0);
+            if (this.golden) { this.golden = false; goldenMissed(); }
             this.state = 'hidden';
             this.timer = rand(0.5, 2.2);
             return;
@@ -397,6 +421,15 @@
         s = t < 0.25 ? 1 + t * 1.6 : Math.max(0, 1.4 * (1 - (t - 0.25) / 0.75));
         c.rotate(t * 6);
         c.globalAlpha = Math.max(0, 1 - t * 0.8);
+      }
+      if (this.golden && this.state !== 'caught') {
+        const pulse = 0.5 + 0.5 * Math.sin(this.phase * 6);
+        const R = this.r * (2.6 + 0.8 * pulse);
+        const g = c.createRadialGradient(0, 0, this.r * 0.5, 0, 0, R);
+        g.addColorStop(0, hexA(goldenColors().halo, 0.7 + 0.25 * pulse));
+        g.addColorStop(1, hexA(goldenColors().halo, 0));
+        c.fillStyle = g;
+        c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.fill();
       }
       c.rotate(this.angle);
       c.scale(s, s);
@@ -753,6 +786,10 @@
     playTime: 0,
     celebrate: 0,
     lastTouch: 0,
+    goldens: 0,
+    goldenDue: false,
+    nextGolden: Infinity,
+    lastHunt: false,
     lastLure: 0,
     catSeenTime: 0,
     roundT: 0,
@@ -773,7 +810,8 @@
   const el = id => document.getElementById(id);
   const ui = {
     home: el('home'), pause: el('pause'), hud: el('hud'), treat: el('treat'),
-    catchCount: el('catchCount'), allTime: el('allTime'), treatCatches: el('treatCatches'),
+    catchCount: el('catchCount'), allTime: el('allTime'), treatTitle: el('treatTitle'), treatSub: el('treatSub'),
+    pauseTitle: el('pauseTitle'), pauseNote: el('pauseNote'), resume: el('resume'), goldenCount: el('goldenCount'),
     sessionCatches: el('sessionCatches'), sessionTime: el('sessionTime'),
     hold: el('hold'), holdRing: el('holdRing'),
     seenLine: el('seenLine'), seenTime: el('seenTime'), camDot: el('camDot'),
@@ -894,19 +932,62 @@
     allTime++;
     save(TOTAL_KEY, allTime);
     ui.catchCount.textContent = game.catches;
-    const every = parseInt(settings.treatEvery, 10) || 0;
-    if (every > 0 && game.catches % every === 0) setTimeout(startCelebration, 450);
+    if (p.golden) {
+      p.golden = false;
+      // The marker: a unique bell the instant the golden prey is caught, like a clicker.
+      // Paired with a treat every single time, it bridges the seconds until the treat arrives.
+      Sfx.treatBell();
+      game.goldens++;
+      scheduleGolden();
+      setTimeout(() => startCelebration(game.lastHunt), 250);
+    }
   }
 
-  function startCelebration() {
+  // ---- Golden prey schedule ----
+  // Appears at unpredictable times (a variable interval around the chosen average).
+  function scheduleGolden(soon) {
+    const avg = parseInt(settings.golden, 10) || 0;
+    game.goldenDue = false;
+    if (!avg) { game.nextGolden = Infinity; return; }
+    game.nextGolden = game.playTime + (soon ? rand(8, 15) : rand(avg * 0.5, avg * 1.5));
+  }
+  function goldenMissed() {
+    // Not caught in time: try again soon, so the treat stays within reach.
+    if (game.lastHunt) game.goldenDue = true;
+    else scheduleGolden(true);
+  }
+  function updateGolden() {
+    if (game.celebrate > 0 || game.goldenDue) return;
+    const limit = (parseInt(settings.session, 10) || 0) * 60;
+    if (limit && !game.lastHunt && game.playTime >= limit) {
+      // Time's up: finish the way a real hunt ends, with a catch and then food.
+      game.lastHunt = true;
+      game.goldenDue = true;
+    } else if (game.playTime >= game.nextGolden) {
+      game.goldenDue = true;
+    }
+    if (game.goldenDue) {
+      const p = game.prey.find(q => q.state === 'hidden');
+      if (p) p.timer = Math.min(p.timer, 0.3);
+    }
+  }
+  function goldenColors() {
+    // On the yellow background, the special glow is white/blue instead of gold.
+    return palette === 'sky' ? { halo: '#ffffff', trail: '#1440ff' } : { halo: '#ffd60a', trail: '#fff2a8' };
+  }
+
+  function startCelebration(final) {
     if (game.mode !== 'play') return;
-    game.celebrate = 5;
+    game.celebrate = final ? 6 : 5;
+    game.final = !!final;
     game.fireworkTimer = 0;
-    ui.treatCatches.textContent = game.catches;
+    ui.treatTitle.textContent = final ? 'Great hunt! Treat time' : 'Treat now!';
+    ui.treatSub.textContent = final
+      ? 'Session done. Give a treat or a small meal now. Eating after the catch is how a real hunt ends.'
+      : 'Your cat caught the golden one. Give a treat right away, within a few seconds.';
     ui.treat.hidden = false;
     // Restart the banner animation.
     ui.treat.style.animation = 'none'; void ui.treat.offsetWidth; ui.treat.style.animation = '';
-    Sfx.treatBell();
     // Prey takes a break so the human can hand over the treat.
     game.prey.forEach(p => {
       if (p.state !== 'caught') { p.finish(0); p.state = 'hidden'; }
@@ -931,7 +1012,10 @@
         color: pick(theme.sparks), shape: 'star'
       });
     }
-    if (game.celebrate <= 0) { ui.treat.hidden = true; newRound(); }
+    if (game.celebrate <= 0) {
+      ui.treat.hidden = true;
+      if (game.final) endSession(); else newRound();
+    }
   }
 
   // ---------------------------------------------------------------- screens
@@ -1005,6 +1089,11 @@
     game.lastTouch = game.time;
     game.lastLure = game.time;
     game.celebrate = 0;
+    game.goldens = 0;
+    game.lastHunt = false;
+    game.final = false;
+    scheduleGolden();
+    if (parseInt(settings.golden, 10)) game.nextGolden = Math.min(game.nextGolden, rand(20, 40)); // an early first one
     ui.catchCount.textContent = '0';
     particles.length = 0; ripples.length = 0; glows.length = 0;
     makePrey(false);
@@ -1016,9 +1105,19 @@
     ui.treat.hidden = true;
   }
 
-  function pauseGame() {
+  function endSession() {
+    game.mode = 'play';
+    pauseGame(true);
+  }
+
+  function pauseGame(done) {
     if (game.mode !== 'play') return;
     game.mode = 'pause';
+    ui.pauseTitle.textContent = done === true ? 'Good hunt! 🐾' : 'Paused';
+    ui.pauseNote.hidden = done !== true;
+    ui.resume.textContent = done === true ? 'Play another round' : 'Resume';
+    game.sessionDone = done === true;
+    ui.goldenCount.textContent = game.goldens;
     ui.sessionCatches.textContent = game.catches;
     const s = Math.floor(game.playTime);
     ui.sessionTime.textContent = mmss(game.playTime);
@@ -1031,6 +1130,7 @@
   }
 
   function resumeGame() {
+    if (game.sessionDone) { game.sessionDone = false; startGame(); return; }
     Sfx.unlock();
     keepAwake();
     game.mode = 'play';
@@ -1180,6 +1280,7 @@
         updateCelebration(dt);
         updateLure();
         updateRound(dt);
+        updateGolden();
       }
       updateEffects(dt);
     }

@@ -194,6 +194,13 @@
       });
     },
 
+    // Soft twinkle that announces the golden prey.
+    shimmer() {
+      if (!this._ready()) return;
+      const t = this.ctx.currentTime + 0.01;
+      [2637, 3136, 3951, 4699].forEach((f, i) => this._tone('sine', f, t + i * 0.045, 0.06, 0.004, 0.18));
+    },
+
     // A miss: tiny soft tick so the touch still feels responsive.
     tap() {
       if (!this._ready()) return;

@@ -2,7 +2,9 @@
 
 A free, open-source touch game **for cats and their humans**. Play it at **https://gustafmos.github.io/ipad-cats/**
 
-Mice, beetles and moths scurry across the screen. When your cat catches one with a paw, it pops in a burst of stars, a glow and a squeak. Every few catches the game shows a big **"Treat time!"** banner and rings a bell, so the human knows to hand over a real treat. The treat is the bonus; the catch itself is rewarding too.
+Mice, beetles and moths scurry across the screen. Every catch pops in a burst of stars, a glow and a squeak. Now and then a **golden prey** appears: it glows, pulses and leaves a trail of stars. Catching it rings a unique bell (like a clicker), and the screen tells the human **"Treat now!"**. Sessions end on a last golden catch and a treat, the way a real hunt ends: catch, then eat.
+
+The design follows animal-behavior research on play and learning. See **[SCIENCE.md](SCIENCE.md)** for the reasoning and sources.
 
 ## Made for cat eyes and ears
 
@@ -49,7 +51,7 @@ It works best with the iPad propped up so the camera can see where your cat sits
 
 ## Settings
 
-Prey type (mice, beetles, moths, mix), how many at once (1 to 3), speed (kitten/senior, normal, zoomies), treat cue frequency (every 1, 3, 5, 10 catches, or off), color theme and sound.
+Prey type (Smart, mice, beetles, moths, mix), how many at once (1 to 3), speed (kitten/senior, normal, zoomies), golden prey frequency (about every 45 s, 1.5 min, 3 min, or off), session length (5, 10, 15 min, no limit), touch training, colors, Cat cam and sound.
 
 ## Privacy
 

@@ -35,15 +35,15 @@
 
   <div id="treat" hidden aria-live="assertive">
     <div class="treat-emoji">🐟</div>
-    <div class="treat-title">Treat time!</div>
-    <div class="treat-sub">Your cat caught <span id="treatCatches">3</span>. Give them a treat and some praise.</div>
+    <div class="treat-title" id="treatTitle">Treat now!</div>
+    <div class="treat-sub" id="treatSub">Your cat caught the golden one. Give a treat right away.</div>
   </div>
 
   <!-- Home screen (for the human) -->
   <section id="home" class="panel">
     <div class="card">
       <h1><span class="paw">🐾</span> iPad Cats</h1>
-      <p class="lede">A touch game for cats, with a treat cue for their human. Mice and bugs scurry across the screen. When your cat catches one, it pops in a burst of stars and squeaks. Every few catches, the screen tells <em>you</em> it's treat time.</p>
+      <p class="lede">A touch game for cats and their humans. Mice and bugs scurry across the screen, and every catch pops in a burst of stars and squeaks. Now and then a <strong>glowing golden one</strong> appears, trailing stars. When your cat catches it, a bell rings and the screen tells <em>you</em>: treat now!</p>
 
       <button id="play" class="big" type="button">Play</button>
       <div class="buttons-row">
@@ -80,13 +80,21 @@
           </div>
         </div>
         <div class="row">
-          <span class="label">Treat cue every</span>
-          <div class="chips" data-setting="treatEvery">
-            <button type="button" data-value="1">1</button>
-            <button type="button" data-value="3">3</button>
-            <button type="button" data-value="5">5</button>
-            <button type="button" data-value="10">10</button>
+          <span class="label">✨ Golden prey (always means a treat)</span>
+          <div class="chips" data-setting="golden">
+            <button type="button" data-value="45">Often (~45 s)</button>
+            <button type="button" data-value="90">Normal (~1.5 min)</button>
+            <button type="button" data-value="180">Rare (~3 min)</button>
             <button type="button" data-value="0">Off</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="label">Session length (ends with a golden catch and a treat)</span>
+          <div class="chips" data-setting="session">
+            <button type="button" data-value="5">5 min</button>
+            <button type="button" data-value="10">10 min</button>
+            <button type="button" data-value="15">15 min</button>
+            <button type="button" data-value="0">No limit</button>
           </div>
         </div>
         <div class="row">
@@ -145,7 +153,8 @@
           <li><strong>Cat cam:</strong> works best with the iPad propped up so the front camera can see where your cat sits. It only checks whether a cat is in view. Nothing is recorded or uploaded.</li>
           <li><strong>To pause</strong>, press and hold the pause button in the top-left corner for 2 seconds. A quick paw tap won't trigger it.</li>
           <li>Lay the iPad flat on the floor, turn the brightness and volume up, and consider a screen protector. Trimmed claws help too.</li>
-          <li>Short sessions (5 to 10 minutes) and a real treat at the end keep it fun and avoid frustration. Always end on a catch.</li>
+          <li><strong>Golden prey = treat, every time.</strong> Give the treat within a few seconds of the bell. Only treat for golden catches, so the bell keeps its meaning. Use tiny treats, and count them toward their daily food.</li>
+          <li>Sessions end on their own with a last golden catch and a treat, like a real hunt (catch, then eat). Short, regular sessions work better than long ones. <a href="https://github.com/GustafMos/ipad-cats/blob/main/SCIENCE.md" target="_blank" rel="noopener">Why the game works this way</a></li>
         </ul>
       </details>
 
@@ -156,8 +165,9 @@
   <!-- Pause screen -->
   <section id="pause" class="panel" hidden>
     <div class="card small">
-      <h2>Paused</h2>
-      <p class="stats">This session: <strong id="sessionCatches">0</strong> catches in <strong id="sessionTime">0:00</strong><span id="seenLine" hidden><br>Cat in view of the camera: <strong id="seenTime">0:00</strong></span></p>
+      <h2 id="pauseTitle">Paused</h2>
+      <p id="pauseNote" class="hint" hidden>Session complete. After a hunt and a meal, cats like to groom and nap, so this is a good moment to let them rest.</p>
+      <p class="stats">This session: <strong id="sessionCatches">0</strong> catches (<strong id="goldenCount">0</strong> golden) in <strong id="sessionTime">0:00</strong><span id="seenLine" hidden><br>Cat in view of the camera: <strong id="seenTime">0:00</strong></span></p>
       <button id="resume" class="big" type="button">Resume</button>
       <button class="secondary fs-btn" type="button">⛶ Fullscreen</button>
       <button id="quit" class="secondary" type="button">Back to menu</button>
