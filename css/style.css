@@ -201,3 +201,24 @@ body[data-theme="sky"] #hold { background: rgba(6, 20, 83, 0.12); }
 body[data-theme="sky"] #hold rect { fill: rgba(6, 20, 83, 0.6); }
 body[data-theme="sky"] #hold .track { stroke: rgba(6, 20, 83, 0.25); }
 body[data-theme="sky"] #hold .ring { stroke: #1440ff; }
+
+/* ---------- cat cam + learning panel ---------- */
+.hint { font-size: 14px; opacity: 0.75; margin: 6px 0; line-height: 1.4; }
+#camBox { margin-top: 6px; }
+#camCanvas {
+  width: 240px; height: 180px;
+  border-radius: 14px;
+  background: #000;
+  border: 2px solid rgba(255, 214, 10, 0.4);
+  display: block;
+}
+#camDot { opacity: 0.35; transition: opacity 0.3s; }
+#camDot.seen { opacity: 1; }
+
+.like-group { margin: 12px 0; }
+.like-group h3 { margin: 0 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: 1px; opacity: 0.7; }
+.like-row { display: grid; grid-template-columns: 150px 1fr 44px; align-items: center; gap: 8px; margin: 4px 0; font-size: 15px; }
+.like-bar { height: 12px; background: rgba(255, 255, 255, 0.1); border-radius: 6px; overflow: hidden; }
+.like-bar span { display: block; height: 100%; background: #ffd60a; border-radius: 6px; }
+.like-n { font-size: 12px; opacity: 0.6; text-align: right; }
+#likes .secondary { margin-top: 10px; font-size: 15px; padding: 10px; }

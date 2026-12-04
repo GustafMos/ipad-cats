@@ -11,6 +11,22 @@ Mice, beetles and moths scurry across the screen. When your cat catches one with
 - **High-pitched sounds.** Squeaks, rustles and clicks in the 2 to 8 kHz range, where cats hear well. All sounds are synthesized live; there are no audio files.
 - **Paw-friendly hit areas.** The touch zone is much larger than the drawn prey, and swipes catch too (Fruit-Ninja style), so a sloppy swat still counts.
 
+## It learns what your cat likes
+
+In **Smart** mode (the default) every prey is built from four traits: type (mouse, beetle, moth), pace, movement style (stop-and-dart or smooth) and size. When a prey leaves the screen, the game scores how interested your cat was: caught, swatted at, pounced near, or ignored. A small learning algorithm (Thompson sampling) then shows more of what your cat chases, while still trying the other options now and then so it can notice when tastes change. Ignored prey only counts against a trait when the cat is actually around.
+
+Open **🧠 What your cat likes** on the home screen to see what it has learned. It's all stored in your browser and can be reset.
+
+## Cat cam (optional)
+
+Turn on **Cat cam** to let the game use the iPad's front camera to tell whether a cat is in view. It runs a small object-detection model ([COCO-SSD](https://github.com/tensorflow/tfjs-models/tree/master/coco-ssd) on TensorFlow.js) entirely on the iPad: nothing is recorded, stored or uploaded, and the model is bundled with the game. The game uses it to:
+
+- only learn from "ignored" prey when the cat was actually there,
+- lure the cat back with squeaks and dashing prey when it wanders off,
+- show you how long your cat was in view.
+
+It works best with the iPad propped up so the camera can see where your cat sits.
+
 ## Paw-proofing
 
 - No buttons on screen while playing except a small **hold-to-pause** button. It needs a steady 2-second press, which paws practically never do. Sliding off it cancels.
@@ -30,7 +46,7 @@ Prey type (mice, beetles, moths, mix), how many at once (1 to 3), speed (kitten/
 
 ## Privacy
 
-No ads, no analytics, no cookies, no network requests beyond loading the page. Settings and the all-time catch count live in your browser's local storage.
+No ads, no analytics, no cookies, no network requests beyond loading the page. Settings, the all-time catch count and what the game learned live in your browser's local storage. The Cat cam never leaves the device.
 
 ## Development
 
@@ -43,9 +59,12 @@ python3 -m http.server 8000
 
 - `js/game.js`: prey behavior, drawing, effects, touch handling, screens
 - `js/audio.js`: synthesized sound effects (Web Audio API)
+- `js/brain.js`: the learning engine (Thompson sampling over prey traits)
+- `js/catcam.js`: optional on-device cat detection with the front camera
+- `vendor/`, `models/`: TensorFlow.js, COCO-SSD and its weights (Apache-2.0, see `vendor/README.md`)
 - `sw.js`: offline cache
 
-Contributions welcome! Ideas: more prey, a cat-human "button board" mode, play-session stats.
+Contributions welcome! Ideas: more prey, a cat-human "button board" mode.
 
 ## License
 

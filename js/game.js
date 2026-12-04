@@ -16,7 +16,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- settings
-  const DEFAULTS = { prey: 'mouse', count: '2', speed: '1', treatEvery: '3', theme: 'night', sound: '1' };
+  const DEFAULTS = { prey: 'smart', count: '2', speed: '1', treatEvery: '3', theme: 'night', sound: '1', cam: '0' };
   const STORE_KEY = 'ipadcats.settings.v1';
   const TOTAL_KEY = 'ipadcats.allTime.v1';
 
@@ -112,11 +112,10 @@
   };
 
   class Prey {
-    constructor(kind, quiet) {
-      this.kind = kind;
-      this.k = KINDS[kind];
+    constructor(quiet, slot) {
       this.quiet = !!quiet;
-      this.r = BASE * this.k.size;
+      this.slot = slot || 0;
+      this.pickTraits();
       this.state = 'hidden';
       this.timer = rand(0.2, 1.2);
       this.x = -100; this.y = -100; this.vx = 0; this.vy = 0;
@@ -128,8 +127,34 @@
       this.caughtT = 0;
     }
 
+    pickTraits() {
+      // Smart mode lets the learning brain decide; otherwise use the chosen prey type.
+      const smart = settings.prey === 'smart' && !this.quiet;
+      let fixed = settings.prey;
+      if (fixed === 'mix' || fixed === 'smart') fixed = ['mouse', 'beetle', 'moth'][(this.slot + ((Math.random() * 3) | 0)) % 3];
+      this.cfg = Brain.choose(smart, fixed);
+      this.kind = this.cfg.kind;
+      this.k = KINDS[this.kind];
+      this.r = BASE * this.k.size * this.cfg.sizeMul;
+      this.engage = 0;
+      this.visibleT = 0;
+      this.maxLife = rand(7, 14);
+      this.done = false;
+    }
+
+    /** Tell the brain how interesting this prey was. Called once per appearance. */
+    finish(reward) {
+      if (this.done || this.quiet) return;
+      this.done = true;
+      const r = Math.max(reward || 0, this.engage);
+      // Only learn from "ignored" prey when the cat is around to see it.
+      if (r <= 0 && !catAround()) return;
+      if (r <= 0 && this.visibleT < 1.5) return;
+      Brain.record(this.cfg, r);
+    }
+
     spawn() {
-      this.r = BASE * this.k.size;
+      this.pickTraits();
       const m = this.r * 3;
       const edge = (Math.random() * 4) | 0;
       if (edge === 0) { this.x = rand(0, W); this.y = -m; }
@@ -148,7 +173,9 @@
       const pad = this.r * 2.5;
       this.targetAge = 0;
       this.exiting = false;
-      if (allowExit && Math.random() < this.k.exitChance) {
+      // Each appearance is short, so the game gets to try different prey often.
+      const tired = allowExit && this.visibleT > this.maxLife;
+      if (tired || (allowExit && Math.random() < this.k.exitChance)) {
         // Run off an edge, then come back somewhere else a moment later.
         const m = this.r * 4;
         const edge = (Math.random() * 4) | 0;
@@ -212,6 +239,12 @@
         }
       }
 
+      if (this.onScreen()) {
+        this.visibleT += dt;
+        // A cat close to the camera while prey is on screen is likely watching it.
+        if (!this.quiet && CatCam.closeness() > 0.35) this.engage = Math.max(this.engage, 0.1);
+      }
+
       const k = this.k;
       if (this.state === 'pause') {
         this.timer -= dt;
@@ -222,35 +255,39 @@
         if (this.timer <= 0) {
           this.state = 'run';
           this.newTarget(true);
-          this.dash = Math.random() < 0.5 ? rand(0.2, 0.5) : 0;
+          this.dash = Math.random() < (this.cfg.style === 'darty' ? 0.75 : 0.3) ? rand(0.2, 0.5) : 0;
         }
       } else {
         this.targetAge += dt;
         this.dash = Math.max(0, this.dash - dt);
         const dx = this.tx - this.x, dy = this.ty - this.y;
         const d = Math.hypot(dx, dy) || 1;
-        let speed = k.speed * speedMul * (this.dash > 0 ? 1.7 : 1);
+        let speed = k.speed * speedMul * this.cfg.paceMul * (this.dash > 0 ? 1.7 : 1);
         if (!this.exiting) speed *= clamp(d / 90, 0.35, 1); // ease into the stop
         let dirx = dx / d, diry = dy / d;
         // Wobble: zigzag for mice, jitter for beetles, lazy loops for moths.
         const wob = this.kind === 'moth' ? Math.sin(this.phase * 3.1) * 0.9
           : this.kind === 'beetle' ? Math.sin(this.phase * 23) * 0.35
           : Math.sin(this.phase * 7) * 0.25;
-        const wx = dirx - diry * wob, wy = diry + dirx * wob;
+        const smooth = this.cfg.style === 'smooth';
+        const wb = smooth ? wob * 1.5 : wob;
+        const wx = dirx - diry * wb, wy = diry + dirx * wb;
         const wl = Math.hypot(wx, wy) || 1;
-        const turn = Math.min(1, k.turn * dt);
+        const turn = Math.min(1, k.turn * (smooth ? 0.7 : 1.2) * dt);
         this.vx += ((wx / wl) * speed - this.vx) * turn;
         this.vy += ((wy / wl) * speed - this.vy) * turn;
 
         if (this.exiting) {
           const m = this.r * 3.5;
           if (this.x < -m || this.x > W + m || this.y < -m || this.y > H + m) {
+            this.finish(0);
             this.state = 'hidden';
             this.timer = rand(0.5, 2.2);
             return;
           }
         } else if (d < Math.max(18, this.r * 0.6) || this.targetAge > 4) {
-          if (Math.random() < k.pauseChance) {
+          const pc = this.cfg.style === 'smooth' ? k.pauseChance * 0.35 : Math.min(0.85, k.pauseChance + 0.2);
+          if (Math.random() < pc) {
             this.state = 'pause';
             this.timer = rand(k.pause[0], k.pause[1]);
           } else {
@@ -549,9 +586,16 @@
     const x = e.clientX, y = e.clientY;
     pointers.set(e.pointerId, { x, y, trail: [{ x, y, t: game.time }] });
     touchRipple(x, y);
+    game.lastTouch = game.time;
     if (!tryCatchSegment(x, y, x, y)) {
       Sfx.tap();
-      game.prey.forEach(p => p.flee(x, y));
+      game.prey.forEach(p => {
+        if (!p.catchable()) return;
+        const d = Math.hypot(p.x - x, p.y - y);
+        if (d < p.hitRadius() * 2.6) p.engage = Math.max(p.engage, 0.5);   // near miss
+        else if (d < 450) p.engage = Math.max(p.engage, 0.2);              // pounced nearby
+        p.flee(x, y);
+      });
     }
   }, { passive: false });
 
@@ -559,7 +603,12 @@
     const p = pointers.get(e.pointerId);
     if (!p || game.mode !== 'play') return;
     const x = e.clientX, y = e.clientY;
-    tryCatchSegment(p.x, p.y, x, y); // swipes catch too, Fruit Ninja style
+    game.lastTouch = game.time;
+    if (!tryCatchSegment(p.x, p.y, x, y)) { // swipes catch too, Fruit Ninja style
+      game.prey.forEach(q => {
+        if (q.catchable() && distToSegment(q.x, q.y, p.x, p.y, x, y) < q.hitRadius() * 2) q.engage = Math.max(q.engage, 0.45);
+      });
+    }
     p.x = x; p.y = y;
     p.trail.push({ x, y, t: game.time });
   });
@@ -599,15 +648,17 @@
     time: 0,
     catches: 0,
     playTime: 0,
-    celebrate: 0
+    celebrate: 0,
+    lastTouch: 0,
+    lastLure: 0,
+    catSeenTime: 0
   };
 
   function makePrey(quiet) {
     const n = quiet ? 1 : parseInt(settings.count, 10) || 2;
-    const kinds = settings.prey === 'mix' ? ['mouse', 'beetle', 'moth'] : [settings.prey];
     game.prey = [];
     for (let i = 0; i < n; i++) {
-      const p = new Prey(kinds[i % kinds.length], quiet);
+      const p = new Prey(quiet, i);
       p.timer = 0.3 + i * 1.2;
       game.prey.push(p);
     }
@@ -618,10 +669,96 @@
     home: el('home'), pause: el('pause'), hud: el('hud'), treat: el('treat'),
     catchCount: el('catchCount'), allTime: el('allTime'), treatCatches: el('treatCatches'),
     sessionCatches: el('sessionCatches'), sessionTime: el('sessionTime'),
-    hold: el('hold'), holdRing: el('holdRing')
+    hold: el('hold'), holdRing: el('holdRing'),
+    seenLine: el('seenLine'), seenTime: el('seenTime'), camDot: el('camDot'),
+    camBox: el('camBox'), camCanvas: el('camCanvas'), camStatus: el('camStatus'),
+    likesBody: el('likesBody')
   };
 
+  function mmss(sec) {
+    const s = Math.floor(sec);
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function catAround() {
+    return game.time - game.lastTouch < 20 || CatCam.present();
+  }
+
+  // When the cat seems to have wandered off, make some noise to lure it back.
+  function updateLure() {
+    const camOn = CatCam.status === 'on';
+    const away = camOn ? CatCam.absentFor() : game.time - game.lastTouch;
+    if (away < (camOn ? 12 : 35) || game.celebrate > 0 || game.time - game.lastLure < 7) return;
+    game.lastLure = game.time;
+    const visible = game.prey.filter(p => p.catchable() && p.onScreen());
+    if (visible.length) {
+      const p = pick(visible);
+      p.newTarget(false);
+      p.state = 'run';
+      p.dash = 0.9;
+      Sfx.squeak(0.45);
+    } else {
+      const p = game.prey.find(q => q.state === 'hidden');
+      if (p) p.timer = 0;
+      Sfx.rustle(0.25);
+    }
+  }
+
+  // ---- "What your cat likes" panel ----
+  function renderLikes() {
+    const sum = Brain.summary();
+    if (!sum.observations) {
+      ui.likesBody.innerHTML = '<p class="hint">Nothing learned yet. Play a few rounds in Smart mode.</p>';
+      return;
+    }
+    let html = `<p class="hint">Based on ${sum.observations} prey your cat saw.</p>`;
+    sum.dims.forEach(g => {
+      html += `<div class="like-group"><h3>${g.title}</h3>`;
+      g.rows.forEach(r => {
+        html += `<div class="like-row"><span>${r.label}</span><div class="like-bar"><span style="width:${Math.round(r.score * 100)}%"></span></div><span class="like-n">${r.n}×</span></div>`;
+      });
+      html += '</div>';
+    });
+    ui.likesBody.innerHTML = html;
+  }
+  el('resetBrain').addEventListener('click', () => {
+    if (confirm('Forget everything the game learned about your cat?')) { Brain.reset(); renderLikes(); }
+  });
+  el('likes').addEventListener('toggle', renderLikes);
+
+  // ---- Cat cam UI ----
+  const camCtx = ui.camCanvas.getContext('2d');
+  CatCam.onChange(cam => {
+    ui.camBox.hidden = cam.status === 'off';
+    ui.camDot.hidden = cam.status !== 'on';
+    ui.camDot.classList.toggle('seen', cam.present());
+    ui.camStatus.textContent =
+      cam.status === 'loading' ? 'Starting the camera and loading the cat detector…'
+      : cam.status === 'error' ? cam.error
+      : cam.status === 'on' ? (cam.present() ? `Cat spotted (${Math.round((cam.box ? cam.box.score : 0) * 100)}% sure)` : 'Looking for a cat…')
+      : '';
+    if (cam.status === 'error') {
+      settings.cam = '0'; save(STORE_KEY, settings);
+      document.querySelectorAll('[data-setting="cam"] button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.value === '0')));
+      ui.camBox.hidden = false;
+    }
+  });
+  function drawCamPreview() {
+    if (ui.camBox.hidden || CatCam.status !== 'on' || !CatCam.video) return;
+    const cw = ui.camCanvas.width, ch = ui.camCanvas.height;
+    camCtx.save();
+    camCtx.translate(cw, 0); camCtx.scale(-1, 1); // mirror, like a selfie
+    camCtx.drawImage(CatCam.video, 0, 0, cw, ch);
+    const b = CatCam.present() && CatCam.box;
+    if (b) {
+      camCtx.strokeStyle = '#ffd60a'; camCtx.lineWidth = 4;
+      camCtx.strokeRect(b.x * cw, b.y * ch, b.w * cw, b.h * ch);
+    }
+    camCtx.restore();
+  }
+
   function onCatch(p) {
+    p.finish(1);
     p.state = 'caught';
     p.caughtT = 0;
     burst(p.x, p.y, true);
@@ -645,7 +782,7 @@
     Sfx.treatBell();
     // Prey takes a break so the human can hand over the treat.
     game.prey.forEach(p => {
-      if (p.state !== 'caught') p.state = 'hidden';
+      if (p.state !== 'caught') { p.finish(0); p.state = 'hidden'; }
       p.timer = game.celebrate + rand(0.3, 1.5);
     });
   }
@@ -697,8 +834,12 @@
     enterFullscreen();
     keepAwake();
     applyTheme();
+    if (settings.cam === '1') CatCam.start();
     game.catches = 0;
     game.playTime = 0;
+    game.catSeenTime = 0;
+    game.lastTouch = game.time;
+    game.lastLure = game.time;
     game.celebrate = 0;
     ui.catchCount.textContent = '0';
     particles.length = 0; ripples.length = 0; glows.length = 0;
@@ -715,7 +856,9 @@
     game.mode = 'pause';
     ui.sessionCatches.textContent = game.catches;
     const s = Math.floor(game.playTime);
-    ui.sessionTime.textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    ui.sessionTime.textContent = mmss(game.playTime);
+    ui.seenLine.hidden = CatCam.status !== 'on';
+    ui.seenTime.textContent = mmss(game.catSeenTime);
     ui.pause.hidden = false;
     ui.hud.hidden = true;
     ui.treat.hidden = true;
@@ -738,6 +881,7 @@
     ui.treat.hidden = true;
     ui.home.hidden = false;
     ui.allTime.textContent = allTime;
+    renderLikes();
     releaseWake();
     makePrey(true);
   }
@@ -817,6 +961,7 @@
       sync();
       if (key === 'theme') applyTheme();
       if (key === 'prey') makePrey(true);
+      if (key === 'cam') { if (b.dataset.value === '1') CatCam.start(); else CatCam.stop(); }
     }));
     sync();
   });
@@ -827,12 +972,19 @@
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     updateHold();
+    CatCam.active = game.mode === 'play' || (game.mode === 'home' && !ui.camBox.hidden);
+    drawCamPreview();
 
     if (game.mode !== 'pause') {
       game.time += dt;
       const speedMul = game.mode === 'home' ? 0.8 : parseFloat(settings.speed) || 1;
       game.prey.forEach(p => p.update(dt, speedMul));
-      if (game.mode === 'play') { game.playTime += dt; updateCelebration(dt); }
+      if (game.mode === 'play') {
+        game.playTime += dt;
+        if (CatCam.present()) game.catSeenTime += dt;
+        updateCelebration(dt);
+        updateLure();
+      }
       updateEffects(dt);
     }
 
@@ -848,6 +1000,7 @@
   resize();
   applyTheme();
   ui.allTime.textContent = allTime;
+  renderLikes();
   makePrey(true);
   requestAnimationFrame(frame);
 

@@ -30,7 +30,7 @@
       </svg>
     </button>
     <div id="holdHint">Hold to pause</div>
-    <div id="score" aria-live="polite"><span id="catchCount">0</span> caught</div>
+    <div id="score" aria-live="polite"><span id="camDot" hidden title="Cat cam">👁</span> <span id="catchCount">0</span> caught</div>
   </div>
 
   <div id="treat" hidden aria-live="assertive">
@@ -51,6 +51,7 @@
         <div class="row">
           <span class="label">Prey</span>
           <div class="chips" data-setting="prey">
+            <button type="button" data-value="smart">🧠 Smart (learns)</button>
             <button type="button" data-value="mouse">🐭 Mice</button>
             <button type="button" data-value="beetle">🪲 Beetles</button>
             <button type="button" data-value="moth">🦋 Moths</button>
@@ -92,6 +93,17 @@
           </div>
         </div>
         <div class="row">
+          <span class="label">Cat cam (front camera, stays on this iPad)</span>
+          <div class="chips" data-setting="cam">
+            <button type="button" data-value="0">Off</button>
+            <button type="button" data-value="1">On</button>
+          </div>
+          <div id="camBox" hidden>
+            <canvas id="camCanvas" width="320" height="240" aria-label="Camera preview"></canvas>
+            <p id="camStatus" class="hint"></p>
+          </div>
+        </div>
+        <div class="row">
           <span class="label">Sound</span>
           <div class="chips" data-setting="sound">
             <button type="button" data-value="1">On</button>
@@ -102,11 +114,19 @@
 
       <p class="stats">All-time catches: <strong id="allTime">0</strong></p>
 
+      <details class="tips" id="likes">
+        <summary>🧠 What your cat likes</summary>
+        <p class="hint">In Smart mode the game watches which prey your cat chases and which it ignores, then shows more of what works while still trying new things now and then. The longer the bar, the more your cat likes it.</p>
+        <div id="likesBody"></div>
+        <button id="resetBrain" class="secondary" type="button">Forget and start learning again</button>
+      </details>
+
       <details class="tips">
         <summary>Tips for humans</summary>
         <ul>
           <li><strong>Keep paws in the game:</strong> turn on <em>Guided Access</em> (Settings → Accessibility → Guided Access), then triple-click the top or Home button while playing. This stops paws from swiping out of Safari.</li>
           <li><strong>Fullscreen:</strong> in Safari tap Share → <em>Add to Home Screen</em>, then open iPad Cats from the home screen.</li>
+          <li><strong>Cat cam:</strong> works best with the iPad propped up so the front camera can see where your cat sits. It only checks whether a cat is in view. Nothing is recorded or uploaded.</li>
           <li><strong>To pause</strong>, press and hold the pause button in the top-left corner for 2 seconds. A quick paw tap won't trigger it.</li>
           <li>Lay the iPad flat on the floor, turn the brightness and volume up, and consider a screen protector. Trimmed claws help too.</li>
           <li>Short sessions (5 to 10 minutes) and a real treat at the end keep it fun and avoid frustration. Always end on a catch.</li>
@@ -121,13 +141,15 @@
   <section id="pause" class="panel" hidden>
     <div class="card small">
       <h2>Paused</h2>
-      <p class="stats">This session: <strong id="sessionCatches">0</strong> catches in <strong id="sessionTime">0:00</strong></p>
+      <p class="stats">This session: <strong id="sessionCatches">0</strong> catches in <strong id="sessionTime">0:00</strong><span id="seenLine" hidden><br>Cat in view of the camera: <strong id="seenTime">0:00</strong></span></p>
       <button id="resume" class="big" type="button">Resume</button>
       <button id="quit" class="secondary" type="button">Back to menu</button>
     </div>
   </section>
 
   <script src="js/audio.js"></script>
+  <script src="js/brain.js"></script>
+  <script src="js/catcam.js"></script>
   <script src="js/game.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
 // iPad Cats service worker: caches the game so it works offline after the first visit.
-const CACHE = 'ipadcats-v1';
-const FILES = ['./', 'index.html', 'css/style.css', 'js/audio.js', 'js/game.js', 'manifest.webmanifest',
+const CACHE = 'ipadcats-v2';
+const FILES = ['./', 'index.html', 'css/style.css', 'js/audio.js', 'js/brain.js', 'js/catcam.js', 'js/game.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
