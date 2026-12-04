@@ -15,6 +15,8 @@ Mice, beetles and moths scurry across the screen. When your cat catches one with
 
 In **Smart** mode (the default) every prey is built from four traits: type (mouse, beetle, moth), pace, movement style (stop-and-dart or smooth) and size. When a prey leaves the screen, the game scores how interested your cat was: caught, swatted at, pounced near, or ignored. A small learning algorithm (Thompson sampling) then shows more of what your cat chases, while still trying the other options now and then so it can notice when tastes change. Ignored prey only counts against a trait when the cat is actually around.
 
+With **Smart colors** (also the default), play is split into rounds of about a minute. Each round gets a color scheme (yellow on blue, lime on navy, blue on yellow, white on blue) and is either steady or switches colors every 15 to 25 seconds. The game learns which schemes your cat plays best with, and whether color changes keep it more interested.
+
 Open **🧠 What your cat likes** on the home screen to see what it has learned. It's all stored in your browser and can be reset.
 
 ## Cat cam (optional)
@@ -36,7 +38,8 @@ It works best with the iPad propped up so the camera can see where your cat sits
 
 ## Tips
 
-- In Safari, tap **Share → Add to Home Screen** and launch from there for true fullscreen. It also works offline after the first visit.
+- Tap **⛶ Fullscreen** on the home screen. Some iPad browsers (Brave, Chrome, Firefox) can't do fullscreen for web pages; there, tap **Share → Add to Home Screen** and launch from there, which is always fullscreen and also works offline.
+- **No sound?** Tap **🔊 Test sound** and check the volume. The game requests a "playback" audio session so it plays even in Silent mode, but some older iPads may still need Silent mode off.
 - Lay the iPad flat on the floor, turn up brightness and volume, and consider a screen protector.
 - Keep sessions short (5 to 10 minutes) and end on a catch with a real treat or a toy they can physically catch.
 

@@ -3,7 +3,8 @@
  *
  * The game learns what *your* cat likes. Every time a prey appears, it is built from
  * four traits: what it is (mouse, beetle, moth), its pace, its movement style and its
- * size. When the prey leaves the screen, the game scores how interested the cat was:
+ * size. With Smart colors, the game also learns which color scheme works best and
+ * whether the cat perks up when the colors change every now and then. When the prey leaves the screen, the game scores how interested the cat was:
  *   caught = 1, near miss or swipe at it = about 0.5, a pounce somewhere nearby = 0.2,
  *   ignored = 0.
  * Each trait value keeps a Beta distribution of those scores. New prey is picked by
@@ -28,13 +29,17 @@
     kind: ['mouse', 'beetle', 'moth'],
     pace: ['slow', 'normal', 'fast'],
     style: ['darty', 'smooth'],
-    size: ['small', 'big']
+    size: ['small', 'big'],
+    palette: ['night', 'lime', 'sky', 'ice'],
+    variety: ['steady', 'changing']
   };
   const LABELS = {
     kind: { title: 'Prey', mouse: '🐭 Mice', beetle: '🪲 Beetles', moth: '🦋 Moths' },
     pace: { title: 'Pace', slow: 'Slow', normal: 'Medium', fast: 'Fast' },
     style: { title: 'Movement', darty: 'Stop and dart', smooth: 'Smooth and flowing' },
-    size: { title: 'Size', small: 'Small', big: 'Big' }
+    size: { title: 'Size', small: 'Small', big: 'Big' },
+    palette: { title: 'Colors', night: 'Yellow on blue', lime: 'Lime on navy', sky: 'Blue on yellow', ice: 'White on blue' },
+    variety: { title: 'Color changes', steady: 'Same colors', changing: 'Colors change now and then' }
   };
   const PACE = { slow: 0.75, normal: 1, fast: 1.3 };
   const SIZE = { small: 0.8, big: 1.25 };
@@ -123,6 +128,19 @@
       cfg.paceMul = PACE[cfg.pace];
       cfg.sizeMul = SIZE[cfg.size];
       return cfg;
+    },
+
+    /** Pick a scene-level trait (palette, variety), optionally avoiding one value. */
+    pickScene(dim, avoid) {
+      return pickValue(dim, DIMS[dim].filter(v => v !== avoid));
+    },
+
+    /** The value the cat likes best so far (no exploration). */
+    best(dim) {
+      return DIMS[dim].slice().sort((x, y) => {
+        const a = state.dims[dim][x], b = state.dims[dim][y];
+        return b.a / (b.a + b.b) - a.a / (a.a + a.b);
+      })[0];
     },
 
     /** Record how interesting a prey was, from 0 (ignored) to 1 (caught). */

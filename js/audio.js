@@ -13,8 +13,33 @@
     noise: null,
     enabled: true,
 
+    // iPhone/iPad treat Web Audio like a ringtone: Silent mode mutes it. Asking for a
+    // "playback" audio session (and, on older iOS, keeping a silent <audio> element
+    // playing) makes the game sound like a video or music app instead.
+    _playbackSession() {
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
+      if (!this.keepAlive) {
+        const rate = 8000, n = rate / 2;
+        const buf = new ArrayBuffer(44 + n * 2);
+        const v = new DataView(buf);
+        const w = (o, str) => { for (let i = 0; i < str.length; i++) v.setUint8(o + i, str.charCodeAt(i)); };
+        w(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+        v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+        v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true);
+        v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n * 2, true);
+        const a = new Audio(URL.createObjectURL(new Blob([buf], { type: 'audio/wav' })));
+        a.loop = true;
+        a.setAttribute('playsinline', '');
+        a.setAttribute('x-webkit-airplay', 'deny');
+        this.keepAlive = a;
+      }
+      const pr = this.keepAlive.play();
+      if (pr && pr.catch) pr.catch(() => { });
+    },
+
     // Must be called from a user gesture (iPad Safari only allows audio after a tap).
     unlock() {
+      this._playbackSession();
       if (!this.ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return;
@@ -36,6 +61,13 @@
       g.gain.value = 0;
       o.connect(g); g.connect(this.master);
       o.start(); o.stop(this.ctx.currentTime + 0.01);
+    },
+
+    // Cheap re-check on every tap: iOS can suspend audio after a call, Siri, etc.
+    resume() {
+      if (!this.ctx) return;
+      if (this.ctx.state !== 'running') this.ctx.resume();
+      if (this.keepAlive && this.keepAlive.paused) { const pr = this.keepAlive.play(); if (pr && pr.catch) pr.catch(() => { }); }
     },
 
     _ready() {

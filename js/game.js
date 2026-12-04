@@ -16,7 +16,7 @@
   'use strict';
 
   // ---------------------------------------------------------------- settings
-  const DEFAULTS = { prey: 'smart', count: '2', speed: '1', treatEvery: '3', theme: 'night', sound: '1', cam: '0' };
+  const DEFAULTS = { prey: 'smart', count: '2', speed: '1', treatEvery: '3', theme: 'smart', sound: '1', cam: '0' };
   const STORE_KEY = 'ipadcats.settings.v1';
   const TOTAL_KEY = 'ipadcats.allTime.v1';
 
@@ -46,6 +46,13 @@
       sparks: ['#1440ff', '#061453', '#ffffff', '#3fa9ff', '#0a2bb3'],
       trail: '20, 64, 255'
     },
+    ice: {
+      bgTop: '#0d2a7a', bgBottom: '#061647',
+      body: '#ffffff', light: '#bdefff', dark: '#06103a', feet: '#7fd8ff',
+      wing2: '#4cc9ff',
+      sparks: ['#ffffff', '#bdefff', '#4cc9ff', '#ffd60a', '#7fd8ff'],
+      trail: '189, 239, 255'
+    },
     lime: {
       bgTop: '#0a1a52', bgBottom: '#040b2a',
       body: '#b8ff1f', light: '#e6ffa6', dark: '#061030', feet: '#86c400',
@@ -54,12 +61,19 @@
       trail: '184, 255, 31'
     }
   };
-  let theme = THEMES[settings.theme] || THEMES.night;
+  let palette = THEMES[settings.theme] ? settings.theme : 'night';
+  let theme = THEMES[palette];
 
   // ---------------------------------------------------------------- canvas
   const canvas = document.getElementById('stage');
   const ctx = canvas.getContext('2d');
-  let W = 0, H = 0, DPR = 1, BASE = 34, bgGrad = null;
+  let W = 0, H = 0, DPR = 1, BASE = 34, bgGrad = null, prevGrad = null, bgFade = 0;
+  function makeGrad(t) {
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, t.bgTop);
+    g.addColorStop(1, t.bgBottom);
+    return g;
+  }
 
   function resize() {
     DPR = Math.min(window.devicePixelRatio || 1, 2);
@@ -69,9 +83,8 @@
     canvas.height = Math.round(H * DPR);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     BASE = clamp(Math.min(W, H) * 0.045, 24, 46);
-    bgGrad = ctx.createLinearGradient(0, 0, 0, H);
-    bgGrad.addColorStop(0, theme.bgTop);
-    bgGrad.addColorStop(1, theme.bgBottom);
+    bgGrad = makeGrad(theme);
+    prevGrad = null; bgFade = 0;
   }
   window.addEventListener('resize', resize);
   window.addEventListener('orientationchange', () => setTimeout(resize, 200));
@@ -150,6 +163,7 @@
       // Only learn from "ignored" prey when the cat is around to see it.
       if (r <= 0 && !catAround()) return;
       if (r <= 0 && this.visibleT < 1.5) return;
+      if (settings.theme === 'smart') { this.cfg.palette = palette; this.cfg.variety = game.variety; }
       Brain.record(this.cfg, r);
     }
 
@@ -583,6 +597,7 @@
   canvas.addEventListener('pointerdown', e => {
     e.preventDefault();
     if (game.mode !== 'play') return;
+    Sfx.resume();
     const x = e.clientX, y = e.clientY;
     pointers.set(e.pointerId, { x, y, trail: [{ x, y, t: game.time }] });
     touchRipple(x, y);
@@ -651,7 +666,10 @@
     celebrate: 0,
     lastTouch: 0,
     lastLure: 0,
-    catSeenTime: 0
+    catSeenTime: 0,
+    roundT: 0,
+    nextSwitch: 20,
+    variety: null
   };
 
   function makePrey(quiet) {
@@ -804,7 +822,7 @@
         color: pick(theme.sparks), shape: 'star'
       });
     }
-    if (game.celebrate <= 0) ui.treat.hidden = true;
+    if (game.celebrate <= 0) { ui.treat.hidden = true; newRound(); }
   }
 
   // ---------------------------------------------------------------- screens
@@ -818,15 +836,52 @@
   }
   function releaseWake() { try { wakeLock && wakeLock.release(); } catch (e) { } wakeLock = null; }
 
+  const isStandalone = () => window.navigator.standalone || window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches;
+  const isFullscreen = () => !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const FS_HELP = 'This browser can\'t go fullscreen from a web page. Tap Share → Add to Home Screen, then open iPad Cats from your home screen. It always opens fullscreen from there.';
+
+  /** Returns false when the browser has no fullscreen support for web pages. */
   function enterFullscreen() {
+    if (isFullscreen() || isStandalone()) return true;
     const d = document.documentElement;
-    const req = d.requestFullscreen || d.webkitRequestFullscreen;
-    const isFs = document.fullscreenElement || document.webkitFullscreenElement;
-    const standalone = window.navigator.standalone || window.matchMedia('(display-mode: standalone)').matches;
-    if (req && !isFs && !standalone) {
-      try { const r = req.call(d); if (r && r.catch) r.catch(() => { }); } catch (e) { }
-    }
+    const req = d.requestFullscreen || d.webkitRequestFullscreen || d.webkitRequestFullScreen;
+    if (!req) return false;
+    try {
+      const r = req.call(d, { navigationUI: 'hide' });
+      if (r && r.catch) r.catch(() => showHint(FS_HELP));
+    } catch (e) { return false; }
+    return true;
   }
+  function exitFullscreen() {
+    const ex = document.exitFullscreen || document.webkitExitFullscreen;
+    if (ex) { try { const r = ex.call(document); if (r && r.catch) r.catch(() => { }); } catch (e) { } }
+  }
+  function showHint(text) {
+    [el('homeHint'), el('pauseHint')].forEach(h => { h.textContent = text; h.hidden = !text; });
+  }
+  function syncFsButtons() {
+    const fs = isFullscreen();
+    document.querySelectorAll('.fs-btn').forEach(b => {
+      b.textContent = fs ? '⛶ Exit fullscreen' : '⛶ Fullscreen';
+      b.hidden = isStandalone();
+    });
+  }
+  document.querySelectorAll('.fs-btn').forEach(b => b.addEventListener('click', () => {
+    if (isFullscreen()) { exitFullscreen(); return; }
+    showHint('');
+    if (!enterFullscreen()) showHint(FS_HELP);
+  }));
+  document.addEventListener('fullscreenchange', syncFsButtons);
+  document.addEventListener('webkitfullscreenchange', syncFsButtons);
+  syncFsButtons();
+
+  el('testSound').addEventListener('click', () => {
+    const was = Sfx.enabled;
+    Sfx.enabled = true;
+    Sfx.unlock();
+    setTimeout(() => { Sfx.caught(); Sfx.enabled = was || settings.sound === '1'; }, 60);
+    showHint(settings.sound === '1' ? 'You should hear a squeak and a sparkle. Nothing? Check the volume and Silent mode in Control Center.' : 'Sound is set to Off below, so the game itself will be quiet.');
+  });
 
   function startGame() {
     Sfx.enabled = settings.sound === '1';
@@ -844,6 +899,7 @@
     ui.catchCount.textContent = '0';
     particles.length = 0; ripples.length = 0; glows.length = 0;
     makePrey(false);
+    newRound();
     game.mode = 'play';
     ui.home.hidden = true;
     ui.pause.hidden = true;
@@ -945,10 +1001,40 @@
 
   // ---------------------------------------------------------------- settings UI
   function applyTheme() {
-    theme = THEMES[settings.theme] || THEMES.night;
+    // Smart colors start from the scheme your cat likes best so far.
+    setPalette(settings.theme === 'smart' ? Brain.best('palette') : settings.theme, false);
+  }
+
+  function setPalette(name, fade) {
+    if (!THEMES[name]) name = 'night';
+    const old = bgGrad;
+    palette = name;
+    theme = THEMES[name];
     document.querySelector('meta[name="theme-color"]').setAttribute('content', theme.bgBottom);
-    document.body.dataset.theme = settings.theme;
+    document.body.dataset.theme = name;
     resize();
+    if (fade && old) { prevGrad = old; bgFade = 1; }
+  }
+
+  // ---- Smart colors: rounds of about a minute, each with a color scheme and a
+  // "steady" or "changing" style. The brain learns from how the cat plays in each.
+  function newRound() {
+    game.roundT = 0;
+    game.nextSwitch = rand(15, 25);
+    if (settings.theme !== 'smart') { game.variety = null; return; }
+    game.variety = Brain.pickScene('variety');
+    const next = Brain.pickScene('palette');
+    if (next !== palette) setPalette(next, true);
+  }
+
+  function updateRound(dt) {
+    game.roundT += dt;
+    if (settings.theme !== 'smart' || game.celebrate > 0) return;
+    if (game.roundT > 60) { newRound(); return; }
+    if (game.variety === 'changing' && game.roundT > game.nextSwitch) {
+      game.nextSwitch = game.roundT + rand(15, 25);
+      setPalette(Brain.pickScene('palette', palette), true);
+    }
   }
 
   document.querySelectorAll('.chips').forEach(group => {
@@ -984,12 +1070,21 @@
         if (CatCam.present()) game.catSeenTime += dt;
         updateCelebration(dt);
         updateLure();
+        updateRound(dt);
       }
       updateEffects(dt);
     }
 
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
+    if (bgFade > 0 && prevGrad) {
+      // Cross-fade to a new color scheme instead of a hard flash.
+      bgFade = Math.max(0, bgFade - dt / 1.2);
+      ctx.globalAlpha = bgFade;
+      ctx.fillStyle = prevGrad;
+      ctx.fillRect(0, 0, W, H);
+      ctx.globalAlpha = 1;
+    }
     game.prey.forEach(p => p.draw(ctx));
     drawTrails(ctx);
     drawEffects(ctx);

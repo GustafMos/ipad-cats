@@ -46,6 +46,11 @@
       <p class="lede">A touch game for cats, with a treat cue for their human. Mice and bugs scurry across the screen. When your cat catches one, it pops in a burst of stars and squeaks. Every few catches, the screen tells <em>you</em> it's treat time.</p>
 
       <button id="play" class="big" type="button">Play</button>
+      <div class="buttons-row">
+        <button class="secondary fs-btn" type="button">⛶ Fullscreen</button>
+        <button id="testSound" class="secondary" type="button">🔊 Test sound</button>
+      </div>
+      <p id="homeHint" class="hint" hidden></p>
 
       <div class="settings">
         <div class="row">
@@ -87,9 +92,11 @@
         <div class="row">
           <span class="label">Colors</span>
           <div class="chips" data-setting="theme">
+            <button type="button" data-value="smart">🧠 Smart (learns)</button>
             <button type="button" data-value="night">Yellow on blue</button>
             <button type="button" data-value="sky">Blue on yellow</button>
             <button type="button" data-value="lime">Lime on navy</button>
+            <button type="button" data-value="ice">White on blue</button>
           </div>
         </div>
         <div class="row">
@@ -116,7 +123,7 @@
 
       <details class="tips" id="likes">
         <summary>🧠 What your cat likes</summary>
-        <p class="hint">In Smart mode the game watches which prey your cat chases and which it ignores, then shows more of what works while still trying new things now and then. The longer the bar, the more your cat likes it.</p>
+        <p class="hint">In Smart mode the game watches which prey and colors your cat chases and which it ignores, then shows more of what works while still trying new things now and then. The longer the bar, the more your cat likes it.</p>
         <div id="likesBody"></div>
         <button id="resetBrain" class="secondary" type="button">Forget and start learning again</button>
       </details>
@@ -125,7 +132,8 @@
         <summary>Tips for humans</summary>
         <ul>
           <li><strong>Keep paws in the game:</strong> turn on <em>Guided Access</em> (Settings → Accessibility → Guided Access), then triple-click the top or Home button while playing. This stops paws from swiping out of Safari.</li>
-          <li><strong>Fullscreen:</strong> in Safari tap Share → <em>Add to Home Screen</em>, then open iPad Cats from the home screen.</li>
+          <li><strong>Fullscreen:</strong> tap ⛶ Fullscreen. If your browser can't do that (some iPad browsers, like Brave, can't), tap Share → <em>Add to Home Screen</em> and open iPad Cats from the home screen instead. That always runs fullscreen.</li>
+          <li><strong>No sound?</strong> Turn up the volume and tap 🔊 Test sound. The game asks to play sound even in Silent mode, but older iPads may still need Silent mode turned off in Control Center.</li>
           <li><strong>Cat cam:</strong> works best with the iPad propped up so the front camera can see where your cat sits. It only checks whether a cat is in view. Nothing is recorded or uploaded.</li>
           <li><strong>To pause</strong>, press and hold the pause button in the top-left corner for 2 seconds. A quick paw tap won't trigger it.</li>
           <li>Lay the iPad flat on the floor, turn the brightness and volume up, and consider a screen protector. Trimmed claws help too.</li>
@@ -143,7 +151,9 @@
       <h2>Paused</h2>
       <p class="stats">This session: <strong id="sessionCatches">0</strong> catches in <strong id="sessionTime">0:00</strong><span id="seenLine" hidden><br>Cat in view of the camera: <strong id="seenTime">0:00</strong></span></p>
       <button id="resume" class="big" type="button">Resume</button>
+      <button class="secondary fs-btn" type="button">⛶ Fullscreen</button>
       <button id="quit" class="secondary" type="button">Back to menu</button>
+      <p id="pauseHint" class="hint" hidden></p>
     </div>
   </section>
 

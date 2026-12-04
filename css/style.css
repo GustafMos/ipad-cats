@@ -222,3 +222,7 @@ body[data-theme="sky"] #hold .ring { stroke: #1440ff; }
 .like-bar span { display: block; height: 100%; background: #ffd60a; border-radius: 6px; }
 .like-n { font-size: 12px; opacity: 0.6; text-align: right; }
 #likes .secondary { margin-top: 10px; font-size: 15px; padding: 10px; }
+
+.buttons-row { display: flex; gap: 10px; margin: -6px 0 14px; }
+.buttons-row .secondary { flex: 1; }
+#pause .secondary { margin-bottom: 10px; }
